@@ -164,6 +164,8 @@ function renderLog(){
   });
   $('#view').innerHTML=h;
 }
+function whoChips(A,label,budget){var list=S.people.slice();if(budget)list.push(S.BUDGET);if(list.indexOf(A.who)<0)A.who=S.me;
+  return '<div style="margin-bottom:12px"><span class="small muted">'+label+'</span><div class="chips" style="flex-wrap:wrap;margin-top:6px">'+list.map(function(n){return '<button class="chip'+(A.who===n?' on':'')+'" data-who="'+esc(n)+'">'+esc(n===S.BUDGET?'🏦 Из казны':n===S.me?n+' (я)':n)+'</button>'}).join('')+'</div></div>'}
 function renderAdd(){
   if(!ADD)ADD={kind:'expense',obj:F.obj||S.objList[0],cat:S.expense[0][1],re:null,who:'me',to:'',amount:'',comment:''};
   var A=ADD, kinds=[['expense','Расход'],['income','Приход'],['transfer','Перевод'],['budget','Казна']];
@@ -175,9 +177,10 @@ function renderAdd(){
     if(!cats.some(function(c){return c[1]===A.cat}))A.cat=cats[0][1];
     h+='<div class="f"><span class="small muted">Категория</span><div class="chips" style="flex-wrap:wrap;margin-top:6px">'+cats.map(function(c){return '<button class="chip'+(A.cat===c[1]?' on':'')+'" data-cat="'+esc(c[1])+'">'+esc(c[0])+'</button>'}).join('')+'</div></div>';
   }
+  if(A.kind==='income')h+=whoChips(A,'Кто получил деньги',false);
   if(A.kind==='expense'){
     var re=A.re===null?S.reimb.indexOf(A.cat)>=0:A.re;
-    h+='<div class="grid2" style="margin-bottom:12px"><button class="chip'+(A.who==='me'?' on':'')+'" data-who="me">Платил я</button><button class="chip'+(A.who==='budget'?' on':'')+'" data-who="budget">Из казны</button></div>';
+    h+=whoChips(A,'Кто платил',true);
     h+='<div class="grid2" style="margin-bottom:12px"><button class="chip'+(re?' on':'')+'" data-re="1">Клиент вернёт</button><button class="chip'+(!re?' on':'')+'" data-re="0">За наш счёт</button></div>';
   }
   if(A.kind==='transfer'){
@@ -191,7 +194,7 @@ function renderAdd(){
   }
   h+='<label class="f"><span>Комментарий</span><input id="cmt" placeholder="необязательно" value="'+esc(A.comment)+'"></label>';
   h+='<button class="btn" id="save">Записать</button></div>';
-  h+='<div class="hint" style="padding:0 6px">Запись появится в таблице сразу. В чат группы она не дублируется, попадёт в вечерний отчёт.</div>';
+  h+='<div class="hint" style="padding:0 6px">Запись появится в таблице сразу и продублируется в группу: в тему объекта или в общий чат.</div>';
   $('#view').innerHTML=h;
 }
 
@@ -275,7 +278,8 @@ document.addEventListener('click',function(ev){
     if(!(amt>0)){toast('Впиши сумму',1);return}
     if(A.kind==='transfer'&&!A.to){toast('Выбери, кому отдал',1);return}
     var body={app:'add',kind:A.kind,amount:amt,comment:A.comment,obj:A.obj,cat:A.cat,to:A.to};
-    if(A.kind==='expense'){body.who=A.who==='budget'?S.BUDGET:'';body.re=A.re===null?S.reimb.indexOf(A.cat)>=0:A.re}
+    if(A.kind==='expense'||A.kind==='income')body.who=A.who;
+    if(A.kind==='expense'){body.re=A.re===null?S.reimb.indexOf(A.cat)>=0:A.re}
     if(A.kind!=='expense'&&A.kind!=='income')body.obj='';
     b.disabled=true;
     act(body,'Записано: '+rub(amt)).then(function(){ADD.amount='';ADD.comment='';if(TAB==='add')renderAdd()});return}
