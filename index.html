@@ -93,8 +93,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:5px 4px;t
   <div class="sec"><h2>Плитка в замере: запас и цены</h2>
     <div id="fmts"></div>
     <div class="g" style="margin-top:10px">
-      <div><label for="cor">Запил 45°, п.м.</label><input id="cor" data-f="corners" inputmode="decimal"></div>
-      <div><label for="pc">Запил, ₽/п.м.</label><input id="pc" data-f="pc" inputmode="numeric"></div>
+      <div><label for="cor">Запил 45°: сколько метров</label><input id="cor" data-f="corners" inputmode="decimal" placeholder="напр. 2,4"></div>
+      <div><label for="pc">Запил 45°: цена за 1 м, ₽</label><input id="pc" data-f="pc" inputmode="numeric" placeholder="напр. 1800"></div>
+    </div>
+    <p class="hint">Длина — это все внешние углы и рёбра коробов, ниш, откосов в метрах. Цена — за один погонный метр.</p>
+    <div>
     </div>
   </div>
 
@@ -141,7 +144,7 @@ const fmtName=k=>k==='none'?'Без плитки':k==='mosaic'?'Мозаика':
 const fmtWH=k=>{const m=/^(\d+)x(\d+)$/.exec(k);return m?[+m[1],+m[2]]:null};
 const Z=(to,t)=>({id:uid(),to,t});
 const W0=(n,w,zones)=>({id:uid(),n,w,zones:zones||[Z(2300,'1200x600'),Z(3000,'200x200')]});
-const def=()=>({v:3,id:uid(),name:'',corners:'',pc:'',fm:{},walls:[W0('Стена 1',3200),W0('Стена 2',3100),W0('Стена 3',3200),W0('Стена 4',3100)],holes:[],adds:[]});
+const def=()=>({v:3,id:uid(),name:'',corners:'',pc:'',fm:{},walls:[W0('Стена 1',''),W0('Стена 2',''),W0('Стена 3',''),W0('Стена 4','')],holes:[],adds:[]});
 function migrate(o){
   if(!o)return null;if(o.v===3)return o;
   const h1=+o.h1||2300,h2=+o.h2||3000,z2=o.z2on!==false;
@@ -263,6 +266,8 @@ function update(){
   S.walls.forEach(x=>x.zones.forEach((z,i)=>{if(num(z.to)<=zoneFrom(x,i))w.push(`${x.n}: зона «${fmtName(z.t)}» не выше предыдущей границы.`)}));
   if(S.walls.some(x=>num(x.w)>0&&num(x.w)<100))w.push('Есть длина меньше 100 мм — точно в миллиметрах?');
   if(r.minus>r.gross)w.push('Вычетов больше, чем стен — проверь размеры.');
+  if(num(S.corners)>30)w.push(`Запил ${f1(num(S.corners))} п.м. — это метры, не миллиметры? На санузел обычно 2–10 п.м.`);
+  r.list.forEach(x=>{const pr=num(fm(x.k).p);if(pr>15000)w.push(`Цена ${fmtName(x.k)} ${pr.toLocaleString('ru-RU')} ₽/м² — проверь, не опечатка ли.`)});
   $('#warn').innerHTML=w.slice(0,4).map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');
   const L=r.list.map(x=>x.k);
   $('#tbl').innerHTML=r.rows.length&&L.length?`<div style="overflow-x:auto"><table><tr><th>Стена</th>${L.map(k=>`<th>${esc(fmtName(k))}</th>`).join('')}</tr>${r.rows.map(q=>`<tr><td>${esc(q.w.n)}</td>${L.map(k=>`<td>${q.r[k]?f2(Math.max(0,q.r[k])):'—'}</td>`).join('')}</tr>`).join('')}</table></div>`:'';
