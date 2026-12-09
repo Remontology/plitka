@@ -79,7 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:5px 4px;t
   </div>
 
   <div class="sec"><h2>Вычеты — двери, окна, ревизии</h2>
-    <p class="hint" style="margin-top:0">Низ — от пола до нижнего края проёма (у двери 0). Вычитается из той плитки, на которую попадает.</p>
+    <p class="hint" style="margin-top:0">«От угла» — от левого края стены на развёртке, «Низ» — от пола (у двери 0). Вычитается из той плитки, на которую попадает.</p>
     <div id="holes"></div>
     <div class="btns"><button data-add="holes" data-p="door">+ Дверь</button><button data-add="holes" data-p="win">+ Окно / проём</button></div>
   </div>
@@ -190,6 +190,16 @@ const zoneFrom=(w,i)=>i?num(w.zones[i-1].to):0;
 function strip(wall,w,a,b,acc,sign){
   wall.zones.forEach((z,i)=>{if(z.t==='none')return;const s=num(w)*ov(a,b,zoneFrom(wall,i),num(z.to))/1e6;if(s)acc[z.t]=(acc[z.t]||0)+sign*s});
 }
+// раскладка: колонки от левого угла стены; ряды нижней зоны — от пола, остальных — от верха зоны (подрезка уходит на стык)
+function grid(wall,i){const z=wall.zones[i],wh=fmtWH(z.t);if(!wh)return null;const a=zoneFrom(wall,i),b=num(z.to),W=num(wall.w);if(b<=a||W<=0)return null;
+  const [tw,th]=wh;const xs=[0];for(let x=tw;x<W-0.5;x+=tw)xs.push(x);xs.push(W);
+  let ys;if(i===0){ys=[a];for(let v=a+th;v<b-0.5;v+=th)ys.push(v);ys.push(b)}else{ys=[b];for(let v=b-th;v>a+0.5;v-=th)ys.push(v);ys.push(a);ys.reverse()}
+  return {tw,th,xs,ys}}
+const holesOf=w=>S.holes.filter(h=>(h.wall||(S.walls[0]&&S.walls[0].id))===w.id).map(h=>({n:h.n,x0:num(h.x),x1:num(h.x)+num(h.w),y0:num(h.a),y1:num(h.a)+num(h.h)}));
+function countTiles(){const res={};S.walls.forEach(w=>{const hs=holesOf(w);w.zones.forEach((z,i)=>{const g=grid(w,i);if(!g)return;const r=res[z.t]||(res[z.t]={full:0,cut:0});
+  for(let xi=0;xi<g.xs.length-1;xi++)for(let yi=0;yi<g.ys.length-1;yi++){const x0=g.xs[xi],x1=g.xs[xi+1],y0=g.ys[yi],y1=g.ys[yi+1];if(x1-x0<1||y1-y0<1)continue;
+    let inside=false,touch=false;hs.forEach(h=>{const ox=ov(x0,x1,h.x0,h.x1),oy=ov(y0,y1,h.y0,h.y1);if(ox>0&&oy>0){if(ox>=x1-x0-0.5&&oy>=y1-y0-0.5)inside=true;else touch=true}});
+    if(inside)continue;if(!touch&&Math.abs(x1-x0-g.tw)<1&&Math.abs(y1-y0-g.th)<1)r.full++;else r.cut++}})});return res}
 function calc(){
   const by={},walls={},rows=[];let gross=0,minus=0,plus=0;
   S.walls.forEach(w=>{const r={};strip(w,w.w,0,Infinity,r,1);
@@ -199,8 +209,9 @@ function calc(){
   S.holes.forEach(h=>{const w=S.walls.find(x=>x.id===h.wall)||S.walls[0];if(!w)return;const g={};strip(w,h.w,num(h.a),num(h.a)+num(h.h),g,1);Object.values(g).forEach(v=>minus+=v)});
   rows.forEach(({r})=>Object.entries(r).forEach(([k,v])=>by[k]=(by[k]||0)+v));
   S.adds.forEach(a=>{if(!a.t||a.t==='none')return;const s=num(a.w)*num(a.h)/1e6;by[a.t]=(by[a.t]||0)+s;plus+=s});
+  const lay=countTiles();
   const list=fmtList().filter(k=>by[k]!==undefined).map(k=>{const area=Math.max(0,by[k]),f=fm(k),wh=fmtWH(k);
-    const buy=area*(1+num(f.k)/100);const pcs=wh?Math.ceil(buy/(wh[0]*wh[1]/1e6)):null;return {k,area,buy,pcs,cost:area*num(f.p)}});
+    const buy=area*(1+num(f.k)/100);const pcs=wh?Math.ceil(buy/(wh[0]*wh[1]/1e6)):null;return {k,area,buy,pcs,lay:lay[k]||null,cost:area*num(f.p)}});
   const total=list.reduce((a,x)=>a+x.area,0);const cost=list.reduce((a,x)=>a+x.cost,0)+num(S.corners)*num(S.pc);
   return {rows,list,total,gross,minus,plus,cost};
 }
@@ -218,9 +229,9 @@ function renderWalls(){
 }
 function renderHoles(){
   const opts=id=>S.walls.map(w=>`<option value="${w.id}" ${w.id===id?'selected':''}>${esc(w.n)}</option>`).join('');
-  $('#holes').innerHTML=S.holes.map(x=>`<div class="row" style="--n:4">${inp('holes',x.id,'n',x.n,'Название','nm')}
+  $('#holes').innerHTML=S.holes.map(x=>`<div class="row" style="--n:5">${inp('holes',x.id,'n',x.n,'Название','nm')}
     <div><label>Стена</label><select data-l="holes" data-id="${x.id}" data-k="wall">${opts(x.wall)}</select></div>
-    ${inp('holes',x.id,'w',x.w,'Ширина')}${inp('holes',x.id,'h',x.h,'Высота')}${inp('holes',x.id,'a',x.a,'Низ')}
+    ${inp('holes',x.id,'x',x.x??0,'От угла')}${inp('holes',x.id,'w',x.w,'Ширина')}${inp('holes',x.id,'h',x.h,'Высота')}${inp('holes',x.id,'a',x.a,'Низ')}
     <button class="x" data-del="holes" data-id="${x.id}" aria-label="Удалить">✕</button></div>`).join('')||'<p class="hint">Пока пусто.</p>';
 }
 function renderAdds(){
@@ -244,6 +255,8 @@ function update(){
   h+=`<hr><dt>Стены</dt><dd>${f2(r.gross)} м²</dd><dt>− Вычеты</dt><dd>${f2(r.minus)} м²</dd><dt>+ Добавки</dt><dd>${f2(r.plus)} м²</dd>`;
   if(num(S.corners))h+=`<dt>Запил 45°</dt><dd>${f2(num(S.corners))} п.м.</dd>`;
   if(r.list.length)h+='<hr>'+r.list.map(x=>`<dt>Купить ${esc(fmtName(x.k))} (+${num(fm(x.k).k)}%)</dt><dd>${f2(x.buy)} м²${x.pcs!=null?' · '+x.pcs+' шт':''}</dd>`).join('');
+  const ly=r.list.filter(x=>x.lay&&(x.lay.full+x.lay.cut));
+  if(ly.length)h+='<hr>'+ly.map(x=>`<dt>Раскладка ${esc(fmtName(x.k))}</dt><dd>${x.lay.full} целых + ${x.lay.cut} подрезка</dd>`).join('');
   if(r.cost)h+=`<hr><dt>Работа</dt><dd>${rub(r.cost)}</dd>`;
   $('#dl').innerHTML=h;
   const w=[];
@@ -270,14 +283,23 @@ function draw(){
   let o='';
   cols.forEach((c,ci)=>{const w=c.w;
     o+=`<rect x="${c.x}" y="${y(maxTop)}" width="${c.cw}" height="${maxTop*sc}" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+    const kx=c.cw/num(w.w);let lbl='';
     w.zones.forEach((z,i)=>{const a=zoneFrom(w,i),b=num(z.to);if(b<=a)return;const hh=(b-a)*sc;
       o+=`<rect x="${c.x}" y="${y(b)}" width="${c.cw}" height="${hh}" fill="${color(z.t)}" ${z.t==='none'?'stroke="var(--mut)" stroke-dasharray="4 3"':''} data-zone="${z.id}" data-w="${w.id}" style="cursor:pointer"/>`;
-      if(hh>16&&c.cw>40){const t=fmtName(z.t);o+=`<text x="${c.x+c.cw/2}" y="${y(b)+hh/2+4}" text-anchor="middle" font-size="${c.cw>70?12:10}" font-weight="700" fill="#101418" fill-opacity="${z.t==='none'?.5:.8}" pointer-events="none">${esc(c.cw<70&&t.length>7?t.slice(0,7):t)}</text>`}});
+      const g=grid(w,i);if(g){let ln='';
+        if(g.tw*kx>=3)g.xs.slice(1,-1).forEach(v=>{ln+=`M${(c.x+v*kx).toFixed(1)} ${y(g.ys[g.ys.length-1]).toFixed(1)}V${y(g.ys[0]).toFixed(1)}`});
+        if(g.th*sc>=3)g.ys.slice(1,-1).forEach(v=>{ln+=`M${c.x.toFixed(1)} ${y(v).toFixed(1)}H${(c.x+c.cw).toFixed(1)}`});
+        if(ln)o+=`<path d="${ln}" stroke="#101418" stroke-opacity=".38" stroke-width=".7" fill="none" pointer-events="none"/>`}
+      if(hh>16&&c.cw>40){const t=fmtName(z.t);lbl+=`<text x="${c.x+c.cw/2}" y="${y(b)+hh/2+4}" text-anchor="middle" font-size="${c.cw>70?12:10}" font-weight="700" fill="#101418" fill-opacity="${z.t==='none'?.5:.85}" paint-order="stroke" stroke="${color(z.t)==='transparent'?'var(--bg)':color(z.t)}" stroke-width="3" pointer-events="none">${esc(c.cw<70&&t.length>7?t.slice(0,7):t)}</text>`}});
+    w.zones.forEach(z=>{const cy=y(num(z.to));o+=`<line x1="${c.x}" x2="${c.x+c.cw}" y1="${cy}" y2="${cy}" stroke="var(--ink)" stroke-opacity=".45" pointer-events="none"/>`});
+    holesOf(w).forEach(h=>{const x0=c.x+Math.max(0,h.x0)*kx,x1=c.x+Math.min(num(w.w),h.x1)*kx;if(x1<=x0)return;
+      o+=`<rect x="${x0}" y="${y(h.y1)}" width="${x1-x0}" height="${(h.y1-h.y0)*sc}" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.2" pointer-events="none"/>`;
+      if(x1-x0>26)o+=`<text x="${(x0+x1)/2}" y="${y(h.y1)+14}" text-anchor="middle" font-size="10" fill="var(--mut)" pointer-events="none">${esc(String(h.n).slice(0,Math.floor((x1-x0)/6)))}</text>`});
+    o+=lbl;
     w.zones.forEach((z,i)=>{const v=num(z.to),cy=y(v),cx=c.x+c.cw*(i%2?.25:.75);
-      o+=`<line x1="${c.x}" x2="${c.x+c.cw}" y1="${cy}" y2="${cy}" stroke="var(--ink)" stroke-opacity=".45" pointer-events="none"/>`;
       o+=`<circle cx="${cx}" cy="${cy}" r="11" fill="var(--bg)" stroke="var(--ink)" stroke-width="2" data-h="${z.id}" data-w="${w.id}" style="cursor:ns-resize"/>`;
       if(c.cw>50)o+=`<text x="${i%2?cx+15:cx-15}" y="${cy+4}" text-anchor="${i%2?'start':'end'}" font-size="11" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="3" pointer-events="none">${v}</text>`});
-    const nm=String(w.n);o+=`<text x="${c.x+c.cw/2}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--mut)">${esc(nm.length*7>c.cw?(nm.replace(/[^\dA-Za-zА-Яа-я′]/g,'').slice(-2)):nm)}</text>`;
+    const nm=String(w.n);o+=`<text x="${c.x+c.cw/2}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--mut)">${esc(nm.length*7>c.cw?nm.split(' ')[0].slice(0,Math.max(1,Math.floor(c.cw/7))):nm)}</text>`;
   });
   s.innerHTML=o;
 }
@@ -324,9 +346,9 @@ function share(r){
   if(num(S.corners))L.push(`Запил 45°: ${f2(num(S.corners))} п.м.`);
   L.push('','Стены:');
   S.walls.forEach(w=>L.push(`• ${w.n}: ${num(w.w)} мм — `+w.zones.map((z,i)=>`${zoneFrom(w,i)}–${num(z.to)} ${fmtName(z.t)}`).join('; ')));
-  if(S.holes.length){L.push('Вычеты:');S.holes.forEach(x=>{const w=W_(x.wall);L.push(`• ${x.n}${w?' ('+w.n+')':''}: ${num(x.w)}×${num(x.h)}, низ ${num(x.a)}`)})}
+  if(S.holes.length){L.push('Вычеты:');S.holes.forEach(x=>{const w=W_(x.wall);L.push(`• ${x.n}${w?' ('+w.n+')':''}: ${num(x.w)}×${num(x.h)}, от угла ${num(x.x)}, низ ${num(x.a)}`)})}
   if(S.adds.length){L.push('Добавки:');S.adds.forEach(x=>L.push(`• ${x.n}: ${num(x.w)}×${num(x.h)}, ${fmtName(x.t||'none')}`))}
-  if(r.list.length){L.push('','Купить:');r.list.forEach(x=>L.push(`• ${fmtName(x.k)} — ${f2(x.buy)} м²${x.pcs!=null?' ('+x.pcs+' шт)':''}`))}
+  if(r.list.length){L.push('','Купить:');r.list.forEach(x=>L.push(`• ${fmtName(x.k)} — ${f2(x.buy)} м²${x.pcs!=null?' ('+x.pcs+' шт)':''}${x.lay&&(x.lay.full+x.lay.cut)?`; по раскладке ${x.lay.full} целых + ${x.lay.cut} подрезка`:''}`))}
   if(r.cost)L.push(`Работа: ${rub(r.cost)}`);
   $('#shareTxt').value=L.join('\n');
 }
@@ -334,7 +356,7 @@ function renderSaved(){
   $('#saved').innerHTML=saved.length?saved.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto 42px"><div><b>${esc(x.name||'Без названия')}</b><div class="mut">${esc(x.when||'')} · ${esc(x.total||'')}</div></div><button data-open="${x.id}">Открыть</button><button class="x" data-rm="${x.id}" aria-label="Удалить">✕</button></div>`).join(''):'<p class="hint">Пока ничего не сохранено.</p>';
 }
 function rec(){const r=calc();return {...JSON.parse(JSON.stringify(S)),ts:Date.now(),when:new Date().toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),total:f2(r.total)+' м²'}}
-const preset={door:{n:'Дверь',w:700,h:2000,a:0},win:{n:'Окно',w:600,h:600,a:1200}};
+const preset={door:{n:'Дверь',x:100,w:800,h:2100,a:0},win:{n:'Окно',x:500,w:600,h:600,a:1200}};
 const copyZones=w=>w.zones.map(z=>Z(z.to,z.t));
 
 document.addEventListener('input',e=>{const t=e.target;
