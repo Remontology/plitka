@@ -139,7 +139,7 @@ function filtered(){
   return S.records.filter(function(r){
     if(F.obj&&r.obj!==F.obj)return false;
     if(F.type==='exp'&&r.t!=='Расход')return false;
-    if(F.type==='open'&&!(r.t==='Расход'&&r.a>0&&!r.sp))return false;
+    if(F.type==='open'&&!(r.t==='Расход'&&r.a>0&&!r.sp&&r.who!==S.BUDGET&&r.cat!=='Оплата рабочим'))return false;
     if(F.type==='inc'&&r.t!=='Приход')return false;
     if(F.type==='tr'&&r.t!=='Перевод')return false;
     if(F.type==='sh'&&r.t!=='Доля')return false;
@@ -211,7 +211,7 @@ function closeSheet(){$('#sheet').classList.remove('on');setTimeout(function(){$
 function byId(id){return S.records.filter(function(r){return String(r.id)===String(id)})[0]}
 function openRec(id){
   var r=byId(id);if(!r)return;
-  var cl=closedOf(r), canClose=r.t==='Расход'&&r.a>0&&!/^за #/.test(r.sp)&&r.cat!=='Оплата рабочим';
+  var cl=closedOf(r), canClose=r.t==='Расход'&&r.a>0&&!/^за #/.test(r.sp)&&r.cat!=='Оплата рабочим'&&r.who!==S.BUDGET;
   var h='<div class="small muted">#'+r.id+' · '+dayName(r.d)+'</div><div style="font-size:19px;font-weight:700;margin:4px 0 2px">'+esc(recTitle(r))+'</div><div class="big" style="font-size:26px;margin-bottom:10px">'+rub(r.a)+'</div>';
   h+='<div class="card" style="padding:4px 14px">';
   h+='<div class="kv"><span>Объект</span><span>'+esc(r.obj||'—')+'</span></div>';
